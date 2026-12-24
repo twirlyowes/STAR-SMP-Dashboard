@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { io } from "socket.io-client";
 import { Activity, ArrowUpRight, CalendarDays, ChevronRight, Clock3, Crown, Flame, Gamepad2, Moon, ShieldCheck, Sun, Swords, Users, Wifi } from "lucide-react";
 
 const initial = {
-  server: { name: "STAR SMP", status: "unknown", online: 0, maxPlayers: 0 },
+  server: { name: "STAR SMP", status: "unknown", online: 0, maxPlayers: 0, uptime: null },
   activity: [],
   message: "The server feed is waiting for the Paper plugin connection."
 };
@@ -26,20 +27,37 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/public/overview").then(r => r.json()).then(value => {
-      if (active) setData(value);
-    }).catch(() => {});
-    const timer = setInterval(() => {
-      fetch("/api/public/overview").then(r => r.json()).then(value => {
-        if (active) setData(value);
-      }).catch(() => {});
-    }, 30000);
-    return () => { active = false; clearInterval(timer); };
+    const refresh = () => fetch("/api/public/overview")
+      .then(response => { if (!response.ok) throw new Error("Overview unavailable"); return response.json(); })
+      .then(value => { if (active) setData(value); })
+      .catch(() => {});
+    refresh();
+    const socket = io({ transports: ["websocket", "polling"] });
+    socket.on("connect", () => setConnected(true));
+    socket.on("disconnect", () => setConnected(false));
+    socket.on("dashboard:status", status => {
+      if (active) setData(current => ({ ...current, server: { ...current.server, ...status } }));
+    });
+    socket.on("dashboard:activity", event => {
+      if (active) setData(current => ({ ...current, activity: [event, ...(current.activity || [])].slice(0, 20) }));
+    });
+    const timer = setInterval(refresh, 60000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      socket.disconnect();
+    };
   }, []);
 
   const online = data.server?.online ?? 0;
   const max = data.server?.maxPlayers ?? 0;
   const isOnline = data.server?.status === "online";
+  const uptime = Number(data.server?.uptime);
+  const uptimeLabel = Number.isFinite(uptime) && uptime > 0
+    ? uptime >= 86400 ? `${Math.floor(uptime / 86400)}d ${Math.floor((uptime % 86400) / 3600)}h`
+      : uptime >= 3600 ? `${Math.floor(uptime / 3600)}h ${Math.floor((uptime % 3600) / 60)}m`
+      : `${Math.floor(uptime / 60)}m`
+    : "—";
 
   return <main className="shell">
     <nav className="topbar">
@@ -57,14 +75,14 @@ export default function App() {
       <div className="stats-grid">
         <Stat icon={Users} label="Players online" value={max ? `${online} / ${max}` : String(online)} note={isOnline ? "LIVE" : "WAITING"}/>
         <Stat icon={Activity} label="Server status" value={isOnline ? "Online" : "Pending"} note="STATUS"/>
-        <Stat icon={Clock3} label="Server uptime" value="—" note="UPTIME"/>
+        <Stat icon={Clock3} label="Server uptime" value={uptimeLabel} note="UPTIME"/>
         <Stat icon={Wifi} label="Connection" value={connected ? "Live" : "Standby"} note="FEED"/>
       </div>
     </section>
 
     <section className="section-block activity-section" id="activity">
       <div className="section-heading"><div><div className="eyebrow">FRESH FROM THE WORLD</div><h2>Recent <em>activity.</em></h2></div><span className="activity-count"><Activity size={15}/> LIVE FEED</span></div>
-      <div className="activity-panel"><div className="panel-head"><span>SERVER TIMELINE</span><span>LATEST EVENTS</span></div>{data.activity?.length ? data.activity.map((event, i) => <div className="activity-row" key={event.id || i}><span className="event-icon"><Activity size={16}/></span><div className="event-copy"><b>{event.title || event.type}</b><span>{event.description || event.player || "Server activity"}</span></div><time>{event.time || "Recently"}</time></div>) : <div className="empty-state"><div className="empty-icon"><CalendarDays size={22}/></div><b>The next chapter starts here.</b><p>{data.message || "Recent player activity will appear here once the server is connected."}</p></div>}</div>
+      <div className="activity-panel"><div className="panel-head"><span>SERVER TIMELINE</span><span>LATEST EVENTS</span></div>{data.activity?.length ? data.activity.map((event, i) => <div className="activity-row" key={event.id || i}><span className="event-icon"><Activity size={16}/></span><div className="event-copy"><b>{event.title || event.type}</b><span>{event.description || event.player || "Server activity"}</span></div><time>{event.time ? new Date(event.time).toLocaleString() : "Recently"}</time></div>) : <div className="empty-state"><div className="empty-icon"><CalendarDays size={22}/></div><b>The next chapter starts here.</b><p>{data.message || "Recent player activity will appear here once the server is connected."}</p></div>}</div>
     </section>
 
     <footer><a className="brand footer-brand" href="#"><span className="brand-mark"><Crown size={16}/></span><span>STAR<span className="brand-light"> SMP</span></span></a><span>MADE FOR THE STORIES WE CREATE.</span><a href="/admin" className="footer-admin"><ShieldCheck size={14}/> ADMIN ACCESS</a></footer>
