@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { io } from "socket.io-client";
-import { Activity, ArrowUpRight, CalendarDays, ChevronRight, Clock3, Crown, Flame, Gamepad2, Moon, ShieldCheck, Sun, Swords, Users, Wifi } from "lucide-react";
+import { Activity, ArrowUpRight, CalendarDays, ChevronRight, Clock3, Crown, Flame, Gamepad2, Moon, ShieldCheck, Sun, Swords, Users, Wifi, Search, BarChart3, UserRound } from "lucide-react";
 
 const initial = {
   server: { name: "STAR SMP", status: "unknown", online: 0, maxPlayers: 0, uptime: null },
@@ -19,6 +19,10 @@ export default function App() {
   const [data, setData] = useState(initial);
   const [theme, setTheme] = useState(() => localStorage.getItem("star-theme") || "dark");
   const [connected, setConnected] = useState(false);
+  const [players, setPlayers] = useState([]);
+  const [analytics, setAnalytics] = useState([]);
+  const [playerSearch, setPlayerSearch] = useState("");
+  const [selectedPlayer, setSelectedPlayer] = useState(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -32,12 +36,15 @@ export default function App() {
       .then(value => { if (active) setData(value); })
       .catch(() => {});
     refresh();
+    const loadPhaseThree = () => Promise.all([fetch("/api/public/players").then(r => r.ok ? r.json() : { players: [] }), fetch("/api/public/analytics").then(r => r.ok ? r.json() : { days: [] })]).then(([p, a]) => { if (active) { setPlayers(p.players || []); setAnalytics(a.days || []); } }).catch(() => {});
+    loadPhaseThree();
     const socket = io({ transports: ["websocket", "polling"] });
     socket.on("connect", () => setConnected(true));
     socket.on("disconnect", () => setConnected(false));
     socket.on("dashboard:status", status => {
       if (active) setData(current => ({ ...current, server: { ...current.server, ...status } }));
     });
+    socket.on("dashboard:player-updated", () => loadPhaseThree());
     socket.on("dashboard:activity", event => {
       if (active) setData(current => ({ ...current, activity: [event, ...(current.activity || [])].slice(0, 20) }));
     });
@@ -78,6 +85,20 @@ export default function App() {
         <Stat icon={Clock3} label="Server uptime" value={uptimeLabel} note="UPTIME"/>
         <Stat icon={Wifi} label="Connection" value={connected ? "Live" : "Standby"} note="FEED"/>
       </div>
+    </section>
+
+
+    <section className="section-block">
+      <div className="section-heading"><div><div className="eyebrow">THE PEOPLE BEHIND THE WORLD</div><h2>Player <em>directory.</em></h2></div><span className="activity-count"><Users size={15}/> {players.length} TRACKED</span></div>
+      <div className="directory-tools"><Search size={16}/><input aria-label="Search players" placeholder="Search players..." value={playerSearch} onChange={event => setPlayerSearch(event.target.value)}/></div>
+      <div className="player-grid">{players.filter(player => (player.name || "").toLowerCase().includes(playerSearch.toLowerCase())).slice(0, 12).map(player => <button className={"player-card" + (selectedPlayer?.id === player.id ? " selected" : "")} key={player.id} onClick={() => setSelectedPlayer(player)}><span className="player-avatar"><UserRound size={19}/></span><span className="player-card-copy"><b>{player.name}</b><small>Last seen {player.lastSeen ? new Date(player.lastSeen).toLocaleDateString() : "recently"}</small></span><ChevronRight size={16}/></button>)}
+      {!players.length && <div className="directory-empty">Player profiles will appear after the Paper server starts sending events.</div>}</div>
+      {selectedPlayer && <div className="profile-panel"><div><span className="eyebrow">PLAYER PROFILE</span><h3>{selectedPlayer.name}</h3><small>First seen {selectedPlayer.firstSeen ? new Date(selectedPlayer.firstSeen).toLocaleDateString() : "—"}</small></div><div className="profile-stats"><span><b>{selectedPlayer.joins || 0}</b> joins</span><span><b>{selectedPlayer.kills || 0}</b> kills</span><span><b>{selectedPlayer.deaths || 0}</b> deaths</span><span><b>{selectedPlayer.advancements || 0}</b> advancements</span></div><button className="close-profile" onClick={() => setSelectedPlayer(null)}>Close</button></div>}
+    </section>
+
+    <section className="section-block">
+      <div className="section-heading"><div><div className="eyebrow">THE LAST TWO WEEKS</div><h2>World <em>analytics.</em></h2></div><span className="activity-count"><BarChart3 size={15}/> DAILY ACTIVITY</span></div>
+      <div className="analytics-panel">{analytics.length ? <div className="analytics-bars">{analytics.map(day => { const total = (day.joins || 0) + (day.leaves || 0) + (day.deaths || 0) + (day.kills || 0) + (day.advancements || 0); const peak = Math.max(1, ...analytics.map(item => (item.joins || 0) + (item.leaves || 0) + (item.deaths || 0) + (item.kills || 0) + (item.advancements || 0))); return <div className="analytics-day" key={day.date}><div className="bar-track"><span style={{height: Math.max(4, total / peak * 100) + "%"}}/></div><b>{total}</b><small>{new Date(day.date + "T00:00:00").toLocaleDateString(undefined, {weekday:"short"})}</small></div>; })}</div> : <div className="directory-empty">Daily activity analytics will populate as players join, leave, and interact.</div>}</div>
     </section>
 
     <section className="section-block activity-section" id="activity">
