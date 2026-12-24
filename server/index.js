@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import http from "node:http";
+import { createHash } from "node:crypto";
 import express from "express";
 import helmet from "helmet";
 import compression from "compression";
@@ -111,7 +112,18 @@ app.post("/api/ingest/event", ingestLimiter, authenticateServer, async (req, res
       time: new Date().toISOString()
     };
     await db.collection("starSmp").doc("public").collection("activity").add(event);
+    const playerId = createHash("sha256").update(player.trim().toLowerCase()).digest("hex");
+    const playerRef = db.collection("starSmp").doc("public").collection("players").doc(playerId);
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const dayRef = db.collection("starSmp").doc("public").collection("dailyStats").doc(dayKey);
+    const increments = { joins: 0, leaves: 0, deaths: 0, kills: 0, advancements: 0 };
+    const statKey = type === "advancement" ? "advancements" : type + "s";
+    increments[statKey] = 1;
+    const playerUpdate = { name: player.trim(), lastSeen: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), joins: FieldValue.increment(type === "join" ? 1 : 0), leaves: FieldValue.increment(type === "leave" ? 1 : 0), deaths: FieldValue.increment(type === "death" ? 1 : 0), kills: FieldValue.increment(type === "kill" ? 1 : 0), advancements: FieldValue.increment(type === "advancement" ? 1 : 0) };
+    if (type === "join") playerUpdate.firstSeen = FieldValue.serverTimestamp();
+    await Promise.all([playerRef.set(playerUpdate, { merge: true }), dayRef.set({ date: dayKey, joins: FieldValue.increment(increments.joins), leaves: FieldValue.increment(increments.leaves), deaths: FieldValue.increment(increments.deaths), kills: FieldValue.increment(increments.kills), advancements: FieldValue.increment(increments.advancements), activePlayers: FieldValue.arrayUnion(playerId) }, { merge: true })]);
     io.emit("dashboard:activity", { ...event, time: event.time });
+    io.emit("dashboard:player-updated", { id: playerId, name: player.trim() });
     res.status(202).json({ accepted: true });
   } catch (error) {
     console.error("Event ingest failed:", error.message);
@@ -139,6 +151,34 @@ app.post("/api/ingest/status", ingestLimiter, authenticateServer, async (req, re
     console.error("Status ingest failed:", error.message);
     res.status(500).json({ error: "Could not save server status." });
   }
+});
+
+// Public player directory and profile statistics.
+app.get("/api/public/players", async (req, res) => {
+  if (!db) return res.json({ players: [] });
+  try {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+    const snapshot = await db.collection("starSmp").doc("public").collection("players").orderBy("lastSeen", "desc").limit(limit).get();
+    res.json({ players: snapshot.docs.map(doc => ({ id: doc.id, ...doc.data(), firstSeen: doc.data().firstSeen?.toDate?.()?.toISOString() || null, lastSeen: doc.data().lastSeen?.toDate?.()?.toISOString() || null })) });
+  } catch (error) { console.error("Player directory read failed:", error.message); res.status(500).json({ error: "Player directory unavailable." }); }
+});
+app.get("/api/public/players/:id", async (req, res) => {
+  if (!db) return res.status(503).json({ error: "Database is not configured." });
+  if (!/^[a-f0-9]{64}$/.test(req.params.id)) return res.status(400).json({ error: "Invalid player ID." });
+  try {
+    const snapshot = await db.collection("starSmp").doc("public").collection("players").doc(req.params.id).get();
+    if (!snapshot.exists) return res.status(404).json({ error: "Player not found." });
+    const player = snapshot.data();
+    res.json({ player: { id: snapshot.id, ...player, firstSeen: player.firstSeen?.toDate?.()?.toISOString() || null, lastSeen: player.lastSeen?.toDate?.()?.toISOString() || null } });
+  } catch (error) { console.error("Player profile read failed:", error.message); res.status(500).json({ error: "Player profile unavailable." }); }
+});
+app.get("/api/public/analytics", async (_req, res) => {
+  if (!db) return res.json({ days: [] });
+  try {
+    const snapshot = await db.collection("starSmp").doc("public").collection("dailyStats").orderBy("date", "desc").limit(14).get();
+    const days = snapshot.docs.map(doc => ({ date: doc.id, ...doc.data(), activePlayers: Array.isArray(doc.data().activePlayers) ? doc.data().activePlayers.length : 0 })).reverse();
+    res.json({ days });
+  } catch (error) { console.error("Analytics read failed:", error.message); res.status(500).json({ error: "Analytics unavailable." }); }
 });
 
 io.on("connection", (socket) => {
