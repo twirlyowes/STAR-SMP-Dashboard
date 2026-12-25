@@ -1,7 +1,7 @@
 package gg.starsmp.dashboard;
 
 import com.google.gson.JsonObject;
-import io.papermc.paper.event.player.PlayerAdvancementDoneEvent;
+import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
