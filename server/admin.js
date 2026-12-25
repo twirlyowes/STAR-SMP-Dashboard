@@ -83,4 +83,11 @@ export function registerAdminRoutes(app, { db }) {
     const ref=await db.collection("starSmp").doc("public").collection("moderation").add(record);
     res.status(201).json({ok:true,id:ref.id});
   });
+  app.get("/api/admin/moderation",requireAdmin,async(_req,res)=>{
+    if(!db) return res.status(503).json({error:"Firestore is not configured."});
+    try {
+      const snap=await db.collection("starSmp").doc("public").collection("moderation").orderBy("createdAt","desc").limit(50).get();
+      res.json({records:snap.docs.map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.()?.toISOString()||null}))});
+    } catch(error) { console.error("Moderation list failed:",error.message);res.status(500).json({error:"Could not load moderation log."}); }
+  });
 }
