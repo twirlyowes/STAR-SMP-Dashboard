@@ -10,6 +10,7 @@ import { rateLimit } from "express-rate-limit";
 import { Server } from "socket.io";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { registerAdminRoutes } from "./admin.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -73,6 +74,8 @@ async function getPublicOverview() {
     return { ...fallback, message: "Server data is temporarily unavailable." };
   }
 }
+
+registerAdminRoutes(app, { db });
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, service: "star-smp-dashboard", firebase: Boolean(db), timestamp: new Date().toISOString() });
