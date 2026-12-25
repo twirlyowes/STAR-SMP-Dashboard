@@ -23,6 +23,8 @@ export default function App() {
   const [analytics, setAnalytics] = useState([]);
   const [playerSearch, setPlayerSearch] = useState("");
   const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [activityFilter, setActivityFilter] = useState("all");
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -55,6 +57,23 @@ export default function App() {
       socket.disconnect();
     };
   }, []);
+
+  const selectPlayer = async player => {
+    setSelectedPlayer(player);
+    setProfileLoading(true);
+    try {
+      const response = await fetch(`/api/public/players/${encodeURIComponent(player.id)}`);
+      if (response.ok) {
+        const result = await response.json();
+        if (result.player) setSelectedPlayer(result.player);
+      }
+    } catch {
+      // Keep the directory summary visible if the profile request fails.
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+  const visibleActivity = (data.activity || []).filter(event => activityFilter === "all" || event.type === activityFilter);
 
   const online = data.server?.online ?? 0;
   const max = data.server?.maxPlayers ?? 0;
@@ -92,9 +111,9 @@ export default function App() {
     <section className="section-block">
       <div className="section-heading"><div><div className="eyebrow">THE PEOPLE BEHIND THE WORLD</div><h2>Player <em>directory.</em></h2></div><span className="activity-count"><Users size={15}/> {players.length} TRACKED</span></div>
       <div className="directory-tools"><Search size={16}/><input aria-label="Search players" placeholder="Search players..." value={playerSearch} onChange={event => setPlayerSearch(event.target.value)}/></div>
-      <div className="player-grid">{players.filter(player => (player.name || "").toLowerCase().includes(playerSearch.toLowerCase())).slice(0, 12).map(player => <button className={"player-card" + (selectedPlayer?.id === player.id ? " selected" : "")} key={player.id} onClick={() => setSelectedPlayer(player)}><span className="player-avatar"><UserRound size={19}/></span><span className="player-card-copy"><b>{player.name}</b><small>Last seen {player.lastSeen ? new Date(player.lastSeen).toLocaleDateString() : "recently"}</small></span><ChevronRight size={16}/></button>)}
+      <div className="player-grid">{players.filter(player => (player.name || "").toLowerCase().includes(playerSearch.toLowerCase())).slice(0, 12).map(player => <button className={"player-card" + (selectedPlayer?.id === player.id ? " selected" : "")} key={player.id} onClick={() => selectPlayer(player)}><span className="player-avatar"><UserRound size={19}/></span><span className="player-card-copy"><b>{player.name}</b><small>Last seen {player.lastSeen ? new Date(player.lastSeen).toLocaleDateString() : "recently"}</small></span><ChevronRight size={16}/></button>)}
       {!players.length && <div className="directory-empty">Player profiles will appear after the Paper server starts sending events.</div>}</div>
-      {selectedPlayer && <div className="profile-panel"><div><span className="eyebrow">PLAYER PROFILE</span><h3>{selectedPlayer.name}</h3><small>First seen {selectedPlayer.firstSeen ? new Date(selectedPlayer.firstSeen).toLocaleDateString() : "—"}</small></div><div className="profile-stats"><span><b>{selectedPlayer.joins || 0}</b> joins</span><span><b>{selectedPlayer.kills || 0}</b> kills</span><span><b>{selectedPlayer.deaths || 0}</b> deaths</span><span><b>{selectedPlayer.advancements || 0}</b> advancements</span></div><button className="close-profile" onClick={() => setSelectedPlayer(null)}>Close</button></div>}
+      {selectedPlayer && <div className="profile-panel"><div><span className="eyebrow">PLAYER PROFILE</span><h3>{selectedPlayer.name}</h3>{profileLoading && <small>Loading full profile…</small>}<small>First seen {selectedPlayer.firstSeen ? new Date(selectedPlayer.firstSeen).toLocaleDateString() : "—"}</small></div><div className="profile-stats"><span><b>{selectedPlayer.joins || 0}</b> joins</span><span><b>{selectedPlayer.leaves || 0}</b> leaves</span><span><b>{selectedPlayer.kills || 0}</b> kills</span><span><b>{selectedPlayer.deaths || 0}</b> deaths</span><span><b>{selectedPlayer.advancements || 0}</b> advancements</span></div><button className="close-profile" onClick={() => setSelectedPlayer(null)}>Close</button></div>}
     </section>
 
     <section className="section-block">
@@ -104,7 +123,7 @@ export default function App() {
 
     <section className="section-block activity-section" id="activity">
       <div className="section-heading"><div><div className="eyebrow">FRESH FROM THE WORLD</div><h2>Recent <em>activity.</em></h2></div><span className="activity-count"><Activity size={15}/> LIVE FEED</span></div>
-      <div className="activity-panel"><div className="panel-head"><span>SERVER TIMELINE</span><span>LATEST EVENTS</span></div>{data.activity?.length ? data.activity.map((event, i) => <div className="activity-row" key={event.id || i}><span className="event-icon"><Activity size={16}/></span><div className="event-copy"><b>{event.title || event.type}</b><span>{event.description || event.player || "Server activity"}</span></div><time>{event.time ? new Date(event.time).toLocaleString() : "Recently"}</time></div>) : <div className="empty-state"><div className="empty-icon"><CalendarDays size={22}/></div><b>The next chapter starts here.</b><p>{data.message || "Recent player activity will appear here once the server is connected."}</p></div>}</div>
+      <div className="activity-filters" aria-label="Filter activity">{["all", "join", "leave", "death", "kill", "advancement"].map(filter => <button key={filter} className={activityFilter === filter ? "active" : ""} onClick={() => setActivityFilter(filter)}>{filter === "all" ? "All events" : filter}</button>)}</div><div className="activity-panel"><div className="panel-head"><span>SERVER TIMELINE</span><span>{visibleActivity.length} EVENTS</span></div>{visibleActivity.length ? visibleActivity.map((event, i) => <div className="activity-row" key={event.id || i}><span className="event-icon"><Activity size={16}/></span><div className="event-copy"><b>{event.title || event.type}</b><span>{event.description || event.player || "Server activity"}</span></div><time>{event.time ? new Date(event.time).toLocaleString() : "Recently"}</time></div>) : <div className="empty-state"><div className="empty-icon"><CalendarDays size={22}/></div><b>The next chapter starts here.</b><p>{data.message || "No events match this filter yet."}</p></div>}</div>
     </section>
 
     <footer><a className="brand footer-brand" href="#"><span className="brand-mark"><Crown size={16}/></span><span>STAR<span className="brand-light"> SMP</span></span></a><span>MADE FOR THE STORIES WE CREATE.</span><a href="/admin" className="footer-admin"><ShieldCheck size={14}/> ADMIN ACCESS</a></footer>
