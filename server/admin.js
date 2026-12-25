@@ -21,6 +21,11 @@ async function verifyPassword(password) {
 function hasPasswordConfigured() {
   return Boolean(process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD_HASH);
 }
+// ADMIN_USERNAMES is a comma-separated list, e.g. "alice,bob". ADMIN_USERNAME still works for a single admin.
+function allowedUsernames() {
+  const list = process.env.ADMIN_USERNAMES || process.env.ADMIN_USERNAME || "";
+  return list.split(",").map(name => name.trim()).filter(Boolean);
+}
 function issueSession(username) {
   const payload = Buffer.from(JSON.stringify({ username, exp: Date.now()+SESSION_SECONDS*1000, nonce: randomBytes(12).toString("hex") })).toString("base64url");
   return payload+"."+sign(payload);
@@ -36,9 +41,11 @@ export function registerAdminRoutes(app, { db }) {
   const requireAdmin=(req,res,next)=>{ const session=readSession(req); if(!session) return res.status(401).json({error:"Admin login required."}); req.admin=session; next(); };
   app.post("/api/admin/login", rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-8",legacyHeaders:false}), async (req,res)=>{
     const username=String(req.body?.username||""); const password=String(req.body?.password||"");
-    if(!process.env.ADMIN_USERNAME || !hasPasswordConfigured() || !process.env.ADMIN_SESSION_SECRET) return res.status(503).json({error:"Admin credentials are not configured in Render."});
-    if(username.length>80 || password.length>256 || username!==process.env.ADMIN_USERNAME || !(await verifyPassword(password))) return res.status(401).json({error:"Incorrect username or password."});
-    res.cookie(COOKIE,issueSession(username),cookieOptions); res.json({ok:true,username});
+    const usernames=allowedUsernames();
+    if(!usernames.length || !hasPasswordConfigured() || !process.env.ADMIN_SESSION_SECRET) return res.status(503).json({error:"Admin credentials are not configured in Render."});
+    const matchedUsername=usernames.find(name=>safeEqual(name,username));
+    if(username.length>80 || password.length>256 || !matchedUsername || !(await verifyPassword(password))) return res.status(401).json({error:"Incorrect username or password."});
+    res.cookie(COOKIE,issueSession(matchedUsername),cookieOptions); res.json({ok:true,username:matchedUsername});
   });
   app.post("/api/admin/logout",(req,res)=>{res.clearCookie(COOKIE,{...cookieOptions,maxAge:undefined});res.json({ok:true});});
   app.get("/api/admin/me",requireAdmin,(req,res)=>res.json({authenticated:true,username:req.admin.username}));
