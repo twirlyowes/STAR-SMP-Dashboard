@@ -19,3 +19,27 @@
 :root[data-theme="light"] .stat-icon{background:#43864b18}
 :root[data-theme="light"] .primary-button{background:#43864b;color:#fff}
 :root[data-theme="light"] .bar-track span{background:linear-gradient(180deg,#69a9d4,#43864b)}
+
+
+/* Subtle animated Minecraft-inspired world atmosphere */
+body{position:relative;isolation:isolate;overflow-x:hidden}
+.world-backdrop{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;opacity:.78}
+.world-backdrop:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 78% 13%,#6d9d7430,transparent 34%),radial-gradient(ellipse at 12% 42%,#4d8d6930,transparent 32%),linear-gradient(180deg,transparent 55%,#17251c18 100%);animation:world-glow 14s ease-in-out infinite alternate}
+.world-backdrop:after{content:"";position:absolute;left:-8%;right:-8%;bottom:-100px;height:260px;opacity:.17;background:linear-gradient(135deg,transparent 0 24%,#4b7754 24% 25%,transparent 25% 49%,#4b7754 49% 50%,transparent 50%),linear-gradient(45deg,transparent 0 24%,#6b9b70 24% 25%,transparent 25% 49%,#6b9b70 49% 50%,transparent 50%);background-size:76px 76px;transform:perspective(260px) rotateX(52deg);transform-origin:bottom;mask-image:linear-gradient(transparent,#000)}
+.world-moon{position:absolute;top:12%;right:13%;width:92px;height:92px;border-radius:18px;background:linear-gradient(135deg,#c5e2b5,#7ba987);opacity:.13;box-shadow:0 0 90px 30px #77a98525;animation:moon-drift 18s ease-in-out infinite alternate}
+.block-float{position:absolute;width:28px;height:28px;opacity:.12;background:linear-gradient(135deg,#8dbb79 0 33%,#527c50 33% 66%,#345b43 66%);box-shadow:inset -5px -5px 0 #203d2d35,0 8px 22px #183c2520;transform:rotate(12deg);animation:block-drift 17s ease-in-out infinite}
+.block-one{top:31%;left:8%;animation-delay:-5s}
+.block-two{top:67%;right:9%;width:20px;height:20px;animation-duration:21s;animation-delay:-11s}
+.block-three{top:18%;left:55%;width:14px;height:14px;animation-duration:24s;animation-delay:-8s}
+.world-cloud{position:absolute;width:150px;height:38px;opacity:.08;background:#a8d0b1;clip-path:polygon(0 45%,18% 45%,18% 15%,43% 15%,43% 0,72% 0,72% 30%,100% 30%,100% 75%,82% 75%,82% 100%,18% 100%,18% 75%,0 75%);animation:cloud-drift 42s linear infinite}
+.cloud-one{top:24%;left:-170px}
+.cloud-two{top:55%;left:-220px;transform:scale(.65);animation-duration:58s;animation-delay:-24s}
+:root[data-theme="light"] .world-backdrop{opacity:.72}
+:root[data-theme="light"] .world-backdrop:before{background:radial-gradient(ellipse at 78% 13%,#8bc6e044,transparent 35%),radial-gradient(ellipse at 12% 42%,#78b77b38,transparent 34%),linear-gradient(180deg,transparent 50%,#7aa98220 100%)}
+:root[data-theme="light"] .world-moon{background:linear-gradient(135deg,#fff3b5,#f1cf75);opacity:.28;box-shadow:0 0 90px 30px #e5d38a35}
+:root[data-theme="light"] .block-float{opacity:.13}
+@keyframes world-glow{from{transform:translate3d(-1%,0,0)}to{transform:translate3d(1%,1%,0)}}
+@keyframes moon-drift{from{transform:translateY(0) rotate(0deg)}to{transform:translateY(18px) rotate(5deg)}}
+@keyframes block-drift{0%,100%{translate:0 0;rotate:12deg}50%{translate:10px -22px;rotate:25deg}}
+@keyframes cloud-drift{from{translate:0 0}to{translate:calc(100vw + 240px) 0}}
+@media(prefers-reduced-motion:reduce){.world-backdrop *,.world-backdrop:before{animation:none!important}}
