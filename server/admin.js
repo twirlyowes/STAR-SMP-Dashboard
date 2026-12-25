@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { FieldValue } from "firebase-admin/firestore";
+import { rateLimit } from "express-rate-limit";
 const scrypt = promisify(scryptCallback);
 const COOKIE = "star_admin";
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -25,7 +26,7 @@ export function registerAdminRoutes(app, { db }) {
   const secure = process.env.NODE_ENV === "production";
   const cookieOptions = { httpOnly:true, secure, sameSite:"strict", path:"/", maxAge:SESSION_SECONDS*1000 };
   const requireAdmin=(req,res,next)=>{ const session=readSession(req); if(!session) return res.status(401).json({error:"Admin login required."}); req.admin=session; next(); };
-  app.post("/api/admin/login", async (req,res)=>{
+  app.post("/api/admin/login", rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-8",legacyHeaders:false}), async (req,res)=>{
     const username=String(req.body?.username||""); const password=String(req.body?.password||"");
     if(!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD_HASH || !process.env.ADMIN_SESSION_SECRET) return res.status(503).json({error:"Admin credentials are not configured in Render."});
     if(username.length>80 || password.length>256 || username!==process.env.ADMIN_USERNAME || !(await verifyPassword(password,process.env.ADMIN_PASSWORD_HASH))) return res.status(401).json({error:"Incorrect username or password."});
