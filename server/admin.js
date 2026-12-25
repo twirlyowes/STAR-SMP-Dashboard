@@ -7,11 +7,19 @@ const COOKIE = "star_admin";
 const SESSION_SECONDS = 8 * 60 * 60;
 const sign = value => createHmac("sha256", process.env.ADMIN_SESSION_SECRET || "").update(value).digest("hex");
 function safeEqual(a, b) { const x=Buffer.from(String(a)); const y=Buffer.from(String(b)); return x.length===y.length && timingSafeEqual(x,y); }
-async function verifyPassword(password, encoded) {
+async function verifyHashedPassword(password, encoded) {
   const [scheme,salt,hash] = String(encoded || "").split("$");
   if (scheme !== "scrypt" || !salt || !hash) return false;
   const derived = await scrypt(password, salt, 64);
   return safeEqual(derived.toString("hex"), hash);
+}
+// Uses ADMIN_PASSWORD (plain text) when set; otherwise falls back to the scrypt hash in ADMIN_PASSWORD_HASH.
+async function verifyPassword(password) {
+  if (process.env.ADMIN_PASSWORD) return safeEqual(password, process.env.ADMIN_PASSWORD);
+  return verifyHashedPassword(password, process.env.ADMIN_PASSWORD_HASH);
+}
+function hasPasswordConfigured() {
+  return Boolean(process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD_HASH);
 }
 function issueSession(username) {
   const payload = Buffer.from(JSON.stringify({ username, exp: Date.now()+SESSION_SECONDS*1000, nonce: randomBytes(12).toString("hex") })).toString("base64url");
@@ -28,8 +36,8 @@ export function registerAdminRoutes(app, { db }) {
   const requireAdmin=(req,res,next)=>{ const session=readSession(req); if(!session) return res.status(401).json({error:"Admin login required."}); req.admin=session; next(); };
   app.post("/api/admin/login", rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-8",legacyHeaders:false}), async (req,res)=>{
     const username=String(req.body?.username||""); const password=String(req.body?.password||"");
-    if(!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD_HASH || !process.env.ADMIN_SESSION_SECRET) return res.status(503).json({error:"Admin credentials are not configured in Render."});
-    if(username.length>80 || password.length>256 || username!==process.env.ADMIN_USERNAME || !(await verifyPassword(password,process.env.ADMIN_PASSWORD_HASH))) return res.status(401).json({error:"Incorrect username or password."});
+    if(!process.env.ADMIN_USERNAME || !hasPasswordConfigured() || !process.env.ADMIN_SESSION_SECRET) return res.status(503).json({error:"Admin credentials are not configured in Render."});
+    if(username.length>80 || password.length>256 || username!==process.env.ADMIN_USERNAME || !(await verifyPassword(password))) return res.status(401).json({error:"Incorrect username or password."});
     res.cookie(COOKIE,issueSession(username),cookieOptions); res.json({ok:true,username});
   });
   app.post("/api/admin/logout",(req,res)=>{res.clearCookie(COOKIE,{...cookieOptions,maxAge:undefined});res.json({ok:true});});
