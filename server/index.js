@@ -43,7 +43,13 @@ try {
   console.error(firebaseError, error.message);
 }
 
-async function getPublicSetting(key) {\n  if (!db) return true;\n  try { const snap = await db.collection("starSmp").doc("settings").get(); return snap.exists ? snap.data()[key] !== false : true; }\n  catch { return true; }\n}\n\nasync function getPublicOverview() {
+async function getPublicSetting(key) {
+  if (!db) return true;
+  try { const snap = await db.collection("starSmp").doc("settings").get(); return snap.exists ? snap.data()[key] !== false : true; }
+  catch { return true; }
+}
+
+async function getPublicOverview() {
   const fallback = {
     configured: Boolean(db),
     server: { name: process.env.MC_SERVER_NAME || "STAR SMP", status: "unknown", online: 0, maxPlayers: 0, uptime: null },
@@ -53,13 +59,15 @@ async function getPublicSetting(key) {\n  if (!db) return true;\n  try { const s
   if (!db) return fallback;
 
   try {
+    const settingsSnapshot = await db.collection("starSmp").doc("settings").get();
+    const visibility = settingsSnapshot.exists ? settingsSnapshot.data() : {};
     const serverDoc = await db.collection("starSmp").doc("public").get();
     const activitySnapshot = await db.collection("starSmp").doc("public").collection("activity")
       .orderBy("createdAt", "desc").limit(20).get();
     const server = serverDoc.exists ? serverDoc.data() : {};
     return {
       configured: true,
-      server: {
+      server: visibility.publicStatus === false ? { name: process.env.MC_SERVER_NAME || "STAR SMP", status: "hidden", online: 0, maxPlayers: 0, uptime: null } : {
         name: server.name || process.env.MC_SERVER_NAME || "STAR SMP",
         status: server.status || "unknown",
         online: Number(server.online || 0),
