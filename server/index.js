@@ -122,8 +122,18 @@ app.post("/api/ingest/event", ingestLimiter, authenticateServer, async (req, res
     const playerUpdate = { name: player.trim(), lastSeen: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), joins: FieldValue.increment(type === "join" ? 1 : 0), leaves: FieldValue.increment(type === "leave" ? 1 : 0), deaths: FieldValue.increment(type === "death" ? 1 : 0), kills: FieldValue.increment(type === "kill" ? 1 : 0), advancements: FieldValue.increment(type === "advancement" ? 1 : 0) };
     await db.runTransaction(async transaction => {
       const existingPlayer = await transaction.get(playerRef);
-      if (type === "join" && (!existingPlayer.exists || !existingPlayer.data().firstSeen)) {
-        playerUpdate.firstSeen = FieldValue.serverTimestamp();
+      const existing = existingPlayer.exists ? existingPlayer.data() : {};
+      if (type === "join" && !existing.firstSeen) playerUpdate.firstSeen = FieldValue.serverTimestamp();
+      if (type === "join" && !existing.online) {
+        playerUpdate.online = true;
+        playerUpdate.sessionStartedAt = FieldValue.serverTimestamp();
+      } else if (type === "leave") {
+        playerUpdate.online = false;
+        if (existing.online && existing.sessionStartedAt?.toDate) {
+          const seconds = Math.max(0, Math.floor((Date.now() - existing.sessionStartedAt.toDate().getTime()) / 1000));
+          playerUpdate.totalPlaytimeSeconds = FieldValue.increment(seconds);
+        }
+        playerUpdate.sessionStartedAt = FieldValue.delete();
       }
       transaction.set(playerRef, playerUpdate, { merge: true });
       transaction.set(dayRef, {
@@ -186,6 +196,19 @@ app.get("/api/public/players/:id", async (req, res) => {
     res.json({ player: { id: snapshot.id, ...player, firstSeen: player.firstSeen?.toDate?.()?.toISOString() || null, lastSeen: player.lastSeen?.toDate?.()?.toISOString() || null } });
   } catch (error) { console.error("Player profile read failed:", error.message); res.status(500).json({ error: "Player profile unavailable." }); }
 });
+app.get("/api/public/leaderboard", async (req, res) => {
+  if (!db) return res.json({ metric: "kills", players: [] });
+  const allowedMetrics = new Set(["kills", "joins", "deaths", "advancements", "totalPlaytimeSeconds"]);
+  const metric = allowedMetrics.has(req.query.metric) ? req.query.metric : "kills";
+  try {
+    const snapshot = await db.collection("starSmp").doc("public").collection("players").orderBy(metric, "desc").limit(10).get();
+    res.json({ metric, players: snapshot.docs.map(doc => ({ id: doc.id, name: doc.data().name || "Unknown player", score: Number(doc.data()[metric] || 0), online: Boolean(doc.data().online) })) });
+  } catch (error) {
+    console.error("Leaderboard read failed:", error.message);
+    res.status(500).json({ error: "Leaderboard unavailable." });
+  }
+});
+
 app.get("/api/public/analytics", async (_req, res) => {
   if (!db) return res.json({ days: [] });
   try {
