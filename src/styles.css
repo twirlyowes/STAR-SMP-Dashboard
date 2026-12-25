@@ -79,3 +79,7 @@ body{position:relative;isolation:isolate;overflow-x:hidden}
 @keyframes terrain-sway{from{transform:translateX(-1.2%)}to{transform:translateX(1.2%)}}
 @media(prefers-reduced-motion:reduce){.terrain-mid{animation:none!important}}
 @media(max-width:760px){.world-sun{top:11%;right:12%;width:54px;height:54px}.terrain-far{height:27%}.terrain-mid{height:19%}.terrain-near{height:10%}.pixel-tree{transform:scale(.7);transform-origin:bottom}.tree-one{left:8%}.tree-two{right:8%}}
+
+
+/* Phase 3 activity feed controls */
+.activity-filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.activity-filters button{border:1px solid var(--line);border-radius:999px;padding:7px 12px;background:var(--surface);color:var(--muted);font:10px 'DM Mono',monospace;text-transform:capitalize;cursor:pointer}.activity-filters button:hover,.activity-filters button.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--surface));color:var(--text)}
