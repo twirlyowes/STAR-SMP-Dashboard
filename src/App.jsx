@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { io } from "socket.io-client";
-import { Activity, ArrowUpRight, CalendarDays, ChevronRight, Clock3, Crown, Flame, Gamepad2, Moon, ShieldCheck, Sun, Swords, Users, Wifi, Search, BarChart3, UserRound } from "lucide-react";
+import { Activity, ArrowUpRight, CalendarDays, ChevronRight, Clock3, Crown, Flame, Gamepad2, Moon, ShieldCheck, Sun, Swords, Users, Wifi, Search, BarChart3, UserRound, Trophy } from "lucide-react";
 
 const initial = {
   server: { name: "STAR SMP", status: "unknown", online: 0, maxPlayers: 0, uptime: null },
@@ -25,6 +25,9 @@ export default function App() {
   const [selectedPlayer, setSelectedPlayer] = useState(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [activityFilter, setActivityFilter] = useState("all");
+  const [leaderboardMetric, setLeaderboardMetric] = useState("kills");
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -57,6 +60,17 @@ export default function App() {
       socket.disconnect();
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    setLeaderboardLoading(true);
+    fetch(`/api/public/leaderboard?metric=${leaderboardMetric}`)
+      .then(response => response.ok ? response.json() : { players: [] })
+      .then(result => { if (active) setLeaderboard(result.players || []); })
+      .catch(() => { if (active) setLeaderboard([]); })
+      .finally(() => { if (active) setLeaderboardLoading(false); });
+    return () => { active = false; };
+  }, [leaderboardMetric]);
 
   const selectPlayer = async player => {
     setSelectedPlayer(player);
@@ -114,6 +128,12 @@ export default function App() {
       <div className="player-grid">{players.filter(player => (player.name || "").toLowerCase().includes(playerSearch.toLowerCase())).slice(0, 12).map(player => <button className={"player-card" + (selectedPlayer?.id === player.id ? " selected" : "")} key={player.id} onClick={() => selectPlayer(player)}><span className="player-avatar"><UserRound size={19}/></span><span className="player-card-copy"><b>{player.name}</b><small>Last seen {player.lastSeen ? new Date(player.lastSeen).toLocaleDateString() : "recently"}</small></span><ChevronRight size={16}/></button>)}
       {!players.length && <div className="directory-empty">Player profiles will appear after the Paper server starts sending events.</div>}</div>
       {selectedPlayer && <div className="profile-panel"><div><span className="eyebrow">PLAYER PROFILE</span><h3>{selectedPlayer.name}</h3>{profileLoading && <small>Loading full profile…</small>}<small>First seen {selectedPlayer.firstSeen ? new Date(selectedPlayer.firstSeen).toLocaleDateString() : "—"}</small></div><div className="profile-stats"><span><b>{selectedPlayer.joins || 0}</b> joins</span><span><b>{selectedPlayer.leaves || 0}</b> leaves</span><span><b>{selectedPlayer.kills || 0}</b> kills</span><span><b>{selectedPlayer.deaths || 0}</b> deaths</span><span><b>{selectedPlayer.advancements || 0}</b> advancements</span></div><button className="close-profile" onClick={() => setSelectedPlayer(null)}>Close</button></div>}
+    </section>
+
+    <section className="section-block">
+      <div className="section-heading"><div><div className="eyebrow">THE HALL OF FAME</div><h2>Player <em>leaderboards.</em></h2></div><span className="activity-count"><Trophy size={15}/> TOP 10</span></div>
+      <div className="leaderboard-tabs">{[{id:"kills",label:"Kills"},{id:"totalPlaytimeSeconds",label:"Playtime"},{id:"joins",label:"Joins"},{id:"advancements",label:"Advancements"}].map(item => <button key={item.id} className={leaderboardMetric === item.id ? "active" : ""} onClick={() => setLeaderboardMetric(item.id)}>{item.label}</button>)}</div>
+      <div className="leaderboard-list">{leaderboardLoading ? <div className="directory-empty">Loading leaderboard…</div> : leaderboard.length ? leaderboard.map((player,index) => <div className="leaderboard-row" key={player.id}><span className="leaderboard-rank">{String(index+1).padStart(2,"0")}</span><span className="leaderboard-name">{player.name}{player.online && <i/>}</span><b>{leaderboardMetric === "totalPlaytimeSeconds" ? Math.floor(player.score/3600)+"h "+Math.floor((player.score%3600)/60)+"m" : player.score.toLocaleString()}</b></div>) : <div className="directory-empty">Leaderboard stats will appear as players become active.</div>}</div>
     </section>
 
     <section className="section-block">
