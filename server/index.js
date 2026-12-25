@@ -190,6 +190,7 @@ app.post("/api/ingest/status", ingestLimiter, authenticateServer, async (req, re
 
 // Public player directory and profile statistics.
 app.get("/api/public/players", async (req, res) => {
+  if (!(await getPublicSetting("publicPlayers"))) return res.json({ players: [] });
   if (!db) return res.json({ players: [] });
   try {
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
@@ -198,6 +199,7 @@ app.get("/api/public/players", async (req, res) => {
   } catch (error) { console.error("Player directory read failed:", error.message); res.status(500).json({ error: "Player directory unavailable." }); }
 });
 app.get("/api/public/players/:id", async (req, res) => {
+  if (!(await getPublicSetting("publicPlayers"))) return res.status(404).json({ error: "Player profiles are hidden." });
   if (!db) return res.status(503).json({ error: "Database is not configured." });
   if (!/^[a-f0-9]{64}$/.test(req.params.id)) return res.status(400).json({ error: "Invalid player ID." });
   try {
@@ -208,6 +210,7 @@ app.get("/api/public/players/:id", async (req, res) => {
   } catch (error) { console.error("Player profile read failed:", error.message); res.status(500).json({ error: "Player profile unavailable." }); }
 });
 app.get("/api/public/leaderboard", async (req, res) => {
+  if (!(await getPublicSetting("publicLeaderboards"))) return res.json({ metric: "kills", players: [] });
   if (!db) return res.json({ metric: "kills", players: [] });
   const allowedMetrics = new Set(["kills", "joins", "deaths", "advancements", "totalPlaytimeSeconds"]);
   const metric = allowedMetrics.has(req.query.metric) ? req.query.metric : "kills";
@@ -221,6 +224,7 @@ app.get("/api/public/leaderboard", async (req, res) => {
 });
 
 app.get("/api/public/analytics", async (_req, res) => {
+  if (!(await getPublicSetting("publicActivity"))) return res.json({ days: [] });
   if (!db) return res.json({ days: [] });
   try {
     const snapshot = await db.collection("starSmp").doc("public").collection("dailyStats").orderBy("date", "desc").limit(14).get();
