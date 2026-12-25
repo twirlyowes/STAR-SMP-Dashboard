@@ -120,8 +120,22 @@ app.post("/api/ingest/event", ingestLimiter, authenticateServer, async (req, res
     const statKey = type === "advancement" ? "advancements" : type + "s";
     increments[statKey] = 1;
     const playerUpdate = { name: player.trim(), lastSeen: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), joins: FieldValue.increment(type === "join" ? 1 : 0), leaves: FieldValue.increment(type === "leave" ? 1 : 0), deaths: FieldValue.increment(type === "death" ? 1 : 0), kills: FieldValue.increment(type === "kill" ? 1 : 0), advancements: FieldValue.increment(type === "advancement" ? 1 : 0) };
-    if (type === "join") playerUpdate.firstSeen = FieldValue.serverTimestamp();
-    await Promise.all([playerRef.set(playerUpdate, { merge: true }), dayRef.set({ date: dayKey, joins: FieldValue.increment(increments.joins), leaves: FieldValue.increment(increments.leaves), deaths: FieldValue.increment(increments.deaths), kills: FieldValue.increment(increments.kills), advancements: FieldValue.increment(increments.advancements), activePlayers: FieldValue.arrayUnion(playerId) }, { merge: true })]);
+    await db.runTransaction(async transaction => {
+      const existingPlayer = await transaction.get(playerRef);
+      if (type === "join" && (!existingPlayer.exists || !existingPlayer.data().firstSeen)) {
+        playerUpdate.firstSeen = FieldValue.serverTimestamp();
+      }
+      transaction.set(playerRef, playerUpdate, { merge: true });
+      transaction.set(dayRef, {
+        date: dayKey,
+        joins: FieldValue.increment(increments.joins),
+        leaves: FieldValue.increment(increments.leaves),
+        deaths: FieldValue.increment(increments.deaths),
+        kills: FieldValue.increment(increments.kills),
+        advancements: FieldValue.increment(increments.advancements),
+        activePlayers: FieldValue.arrayUnion(playerId)
+      }, { merge: true });
+    });
     io.emit("dashboard:activity", { ...event, time: event.time });
     io.emit("dashboard:player-updated", { id: playerId, name: player.trim() });
     res.status(202).json({ accepted: true });
