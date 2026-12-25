@@ -1,0 +1,70 @@
+import { createHmac, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { FieldValue } from "firebase-admin/firestore";
+const scrypt = promisify(scryptCallback);
+const COOKIE = "star_admin";
+const SESSION_SECONDS = 8 * 60 * 60;
+const sign = value => createHmac("sha256", process.env.ADMIN_SESSION_SECRET || "").update(value).digest("hex");
+function safeEqual(a, b) { const x=Buffer.from(String(a)); const y=Buffer.from(String(b)); return x.length===y.length && timingSafeEqual(x,y); }
+async function verifyPassword(password, encoded) {
+  const [scheme,salt,hash] = String(encoded || "").split("$");
+  if (scheme !== "scrypt" || !salt || !hash) return false;
+  const derived = await scrypt(password, salt, 64);
+  return safeEqual(derived.toString("hex"), hash);
+}
+function issueSession(username) {
+  const payload = Buffer.from(JSON.stringify({ username, exp: Date.now()+SESSION_SECONDS*1000, nonce: randomBytes(12).toString("hex") })).toString("base64url");
+  return payload+"."+sign(payload);
+}
+function readSession(req) {
+  const token=req.cookies?.[COOKIE]; if(!token || !process.env.ADMIN_SESSION_SECRET) return null;
+  const [payload,signature]=token.split("."); if(!payload || !signature || !safeEqual(sign(payload),signature)) return null;
+  try { const session=JSON.parse(Buffer.from(payload,"base64url").toString()); return session.exp>Date.now()?session:null; } catch { return null; }
+}
+export function registerAdminRoutes(app, { db }) {
+  const secure = process.env.NODE_ENV === "production";
+  const cookieOptions = { httpOnly:true, secure, sameSite:"strict", path:"/admin", maxAge:SESSION_SECONDS*1000 };
+  const requireAdmin=(req,res,next)=>{ const session=readSession(req); if(!session) return res.status(401).json({error:"Admin login required."}); req.admin=session; next(); };
+  app.post("/api/admin/login", async (req,res)=>{
+    const username=String(req.body?.username||""); const password=String(req.body?.password||"");
+    if(!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD_HASH || !process.env.ADMIN_SESSION_SECRET) return res.status(503).json({error:"Admin credentials are not configured in Render."});
+    if(username.length>80 || password.length>256 || username!==process.env.ADMIN_USERNAME || !(await verifyPassword(password,process.env.ADMIN_PASSWORD_HASH))) return res.status(401).json({error:"Incorrect username or password."});
+    res.cookie(COOKIE,issueSession(username),cookieOptions); res.json({ok:true,username});
+  });
+  app.post("/api/admin/logout",(req,res)=>{res.clearCookie(COOKIE,{...cookieOptions,maxAge:undefined});res.json({ok:true});});
+  app.get("/api/admin/me",requireAdmin,(req,res)=>res.json({authenticated:true,username:req.admin.username}));
+  app.get("/api/admin/overview",requireAdmin,async(_req,res)=>{
+    if(!db) return res.status(503).json({error:"Firestore is not configured."});
+    try {
+      const [server,players,activity,days]=await Promise.all([
+        db.collection("starSmp").doc("public").get(),
+        db.collection("starSmp").doc("public").collection("players").get(),
+        db.collection("starSmp").doc("public").collection("activity").orderBy("createdAt","desc").limit(100).get(),
+        db.collection("starSmp").doc("public").collection("dailyStats").orderBy("date","desc").limit(14).get()
+      ]);
+      const p=players.docs.map(d=>d.data());
+      res.json({server:server.exists?server.data():{},players:p.length,online:p.filter(x=>x.online).length,activity:activity.docs.map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.()?.toISOString()||null})),days:days.docs.map(d=>({date:d.id,...d.data(),activePlayers:Array.isArray(d.data().activePlayers)?d.data().activePlayers.length:0})).reverse()});
+    } catch(error) { console.error("Admin overview failed:",error.message);res.status(500).json({error:"Could not load admin overview."}); }
+  });
+  app.get("/api/admin/settings",requireAdmin,async(_req,res)=>{
+    if(!db) return res.status(503).json({error:"Firestore is not configured."});
+    const snap=await db.collection("starSmp").doc("settings").get();
+    res.json({settings:snap.exists?snap.data():{publicStatus:true,publicPlayers:true,publicActivity:true,publicLeaderboards:true}});
+  });
+  app.patch("/api/admin/settings",requireAdmin,async(req,res)=>{
+    if(!db) return res.status(503).json({error:"Firestore is not configured."});
+    const allowed=["publicStatus","publicPlayers","publicActivity","publicLeaderboards"];
+    const update={}; for(const key of allowed) if(typeof req.body?.[key]==="boolean") update[key]=req.body[key];
+    if(!Object.keys(update).length) return res.status(400).json({error:"No valid settings supplied."});
+    await db.collection("starSmp").doc("settings").set({...update,updatedAt:FieldValue.serverTimestamp()},{merge:true});
+    res.json({ok:true,settings:update});
+  });
+  app.post("/api/admin/moderation",requireAdmin,async(req,res)=>{
+    if(!db) return res.status(503).json({error:"Firestore is not configured."});
+    const {player,action,reason=""}=req.body||{};
+    if(typeof player!=="string"||!player.trim()||player.length>32||!["note","warn","kick","ban","unban"].includes(action)||typeof reason!=="string"||reason.length>240) return res.status(400).json({error:"Invalid moderation record."});
+    const record={player:player.trim(),action,reason,admin:req.admin.username,createdAt:FieldValue.serverTimestamp()};
+    const ref=await db.collection("starSmp").doc("public").collection("moderation").add(record);
+    res.status(201).json({ok:true,id:ref.id});
+  });
+}
