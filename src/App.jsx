@@ -67,7 +67,7 @@ export default function App() {
     : "—";
 
   return <main className="shell">
-    <div className="world-backdrop" aria-hidden="true"><span className="world-moon"/><span className="block-float block-one"/><span className="block-float block-two"/><span className="block-float block-three"/><span className="world-cloud cloud-one"/><span className="world-cloud cloud-two"/></div>
+    <div className="world-backdrop" aria-hidden="true"><span className="world-sun"/><span className="world-moon"/><span className="world-cloud cloud-one"/><span className="world-cloud cloud-two"/><span className="world-stars"/><span className="terrain terrain-far"/><span className="terrain terrain-mid"/><span className="terrain terrain-near"/><span className="pixel-tree tree-one"/><span className="pixel-tree tree-two"/><span className="pixel-tree tree-three"/><span className="block-float block-one"/><span className="block-float block-two"/><span className="block-float block-three"/></div>
     <nav className="topbar">
       <a className="brand" href="/"><span className="brand-mark"><Crown size={19}/></span><span>STAR<span className="brand-light"> SMP</span></span></a>
       <div className="nav-right"><span className="live-label"><i className={isOnline ? "pulse good" : "pulse"} />{isOnline ? "SERVER ONLINE" : "AWAITING SERVER"}</span><button className="theme-button" aria-label="Toggle theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun size={17}/> : <Moon size={17}/>}</button><a className="admin-link" href="/admin">Admin <ArrowUpRight size={14}/></a></div>
