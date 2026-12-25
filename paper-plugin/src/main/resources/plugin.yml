@@ -1,0 +1,6 @@
+name: StarSmpDashboard
+version: 1.0.0
+main: gg.starsmp.dashboard.StarSmpDashboard
+api-version: '1.21'
+description: Sends STAR SMP server activity and status to the STAR SMP Dashboard.
+author: STAR SMP
