@@ -43,7 +43,7 @@ try {
   console.error(firebaseError, error.message);
 }
 
-async function getPublicOverview() {
+async function getPublicSetting(key) {\n  if (!db) return true;\n  try { const snap = await db.collection("starSmp").doc("settings").get(); return snap.exists ? snap.data()[key] !== false : true; }\n  catch { return true; }\n}\n\nasync function getPublicOverview() {
   const fallback = {
     configured: Boolean(db),
     server: { name: process.env.MC_SERVER_NAME || "STAR SMP", status: "unknown", online: 0, maxPlayers: 0, uptime: null },
@@ -66,7 +66,7 @@ async function getPublicOverview() {
         maxPlayers: Number(server.maxPlayers || 0),
         uptime: server.uptime ?? null
       },
-      activity: activitySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })),
+      activity: visibility.publicActivity === false ? [] : activitySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })),
       message: activitySnapshot.empty ? "The server feed is waiting for its first event." : ""
     };
   } catch (error) {
