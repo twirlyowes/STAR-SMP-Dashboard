@@ -23,7 +23,7 @@ function readSession(req) {
 }
 export function registerAdminRoutes(app, { db }) {
   const secure = process.env.NODE_ENV === "production";
-  const cookieOptions = { httpOnly:true, secure, sameSite:"strict", path:"/admin", maxAge:SESSION_SECONDS*1000 };
+  const cookieOptions = { httpOnly:true, secure, sameSite:"strict", path:"/", maxAge:SESSION_SECONDS*1000 };
   const requireAdmin=(req,res,next)=>{ const session=readSession(req); if(!session) return res.status(401).json({error:"Admin login required."}); req.admin=session; next(); };
   app.post("/api/admin/login", async (req,res)=>{
     const username=String(req.body?.username||""); const password=String(req.body?.password||"");
