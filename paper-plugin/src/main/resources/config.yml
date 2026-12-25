@@ -1,0 +1,6 @@
+# Dashboard URL should be your Render service URL.
+dashboard-url: "https://star-smp-dashboard.onrender.com"
+# Must match SERVER_INGEST_SECRET in Render. Keep this file private.
+ingest-secret: "CHANGE_ME"
+# Send status every 30 seconds.
+status-interval-seconds: 30
