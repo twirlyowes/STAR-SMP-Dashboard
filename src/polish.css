@@ -1,4 +1,4 @@
-/* Visual polish layered on top of styles.css. Only adds effects and the moderation log styles. */
+/* Visual polish layered on top of styles.css. Only adds effects and the moderation, notes, heatmap, and session styles. */
 html { scroll-behavior: smooth; }
 body { -webkit-font-smoothing: antialiased; }
 .stat-card, .player-card, .leaderboard-row, .activity-panel, .admin-panel, .analytics-panel, .profile-panel {
@@ -16,7 +16,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .activity-filters button, .leaderboard-tabs button, .admin-tabs button { transition: background .2s ease, color .2s ease, transform .15s ease; }
 .activity-filters button:hover, .leaderboard-tabs button:hover, .admin-tabs button:hover { transform: translateY(-1px); }
 
-/* Staff moderation log */
+/* Staff moderation log, notes, and audit */
 .mod-form { display: grid; gap: 12px; grid-template-columns: 1fr 160px; margin: 14px 0 20px; align-items: end; }
 .mod-form label { display: grid; gap: 6px; font-size: .9rem; }
 .mod-form .wide { grid-column: 1 / -1; }
@@ -37,7 +37,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .mod-record:hover { border-color: rgba(154,215,255,.35); }
 .mod-action { font-size: .72rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #ffd27a; }
 .mod-record small, .mod-record time { opacity: .7; font-size: .8rem; }
+
+/* Activity heatmap */
+.heatmap { display: grid; gap: 6px; overflow-x: auto; }
+.heat-row { display: grid; grid-template-columns: 52px repeat(24, minmax(14px, 1fr)); gap: 3px; align-items: center; }
+.heat-row small { opacity: .75; font-size: .78rem; }
+.heat-header span { font-size: .7rem; opacity: .6; text-align: left; }
+.heat-cell { height: 18px; border-radius: 4px; background: #ff8fb1; transition: transform .15s ease; }
+.heat-cell:hover { transform: scale(1.15); }
+
+/* Session stats on player profiles */
+.session-stats { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: .9rem; }
+.session-stats b { color: #9ad7ff; }
+
 @media (max-width: 640px) {
   .mod-form { grid-template-columns: 1fr; }
   .mod-record { grid-template-columns: 1fr; }
+  .heat-row { grid-template-columns: 44px repeat(24, minmax(10px, 1fr)); }
 }

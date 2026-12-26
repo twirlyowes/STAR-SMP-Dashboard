@@ -126,6 +126,7 @@ app.post("/api/ingest/event", ingestLimiter, authenticateServer, async (req, res
     const playerId = createHash("sha256").update(player.trim().toLowerCase()).digest("hex");
     const playerRef = db.collection("starSmp").doc("public").collection("players").doc(playerId);
     const dayKey = new Date().toISOString().slice(0, 10);
+    const hourKey = String(new Date().getUTCHours()).padStart(2, "0");
     const dayRef = db.collection("starSmp").doc("public").collection("dailyStats").doc(dayKey);
     const increments = { joins: 0, leaves: 0, deaths: 0, kills: 0, advancements: 0 };
     const statKey = type === "advancement" ? "advancements" : type + "s";
@@ -143,6 +144,8 @@ app.post("/api/ingest/event", ingestLimiter, authenticateServer, async (req, res
         if (existing.online && existing.sessionStartedAt?.toDate) {
           const seconds = Math.max(0, Math.floor((Date.now() - existing.sessionStartedAt.toDate().getTime()) / 1000));
           playerUpdate.totalPlaytimeSeconds = FieldValue.increment(seconds);
+          playerUpdate.lastSessionSeconds = seconds;
+          playerUpdate.sessions = FieldValue.increment(1);
         }
         playerUpdate.sessionStartedAt = FieldValue.delete();
       }
@@ -154,6 +157,7 @@ app.post("/api/ingest/event", ingestLimiter, authenticateServer, async (req, res
         deaths: FieldValue.increment(increments.deaths),
         kills: FieldValue.increment(increments.kills),
         advancements: FieldValue.increment(increments.advancements),
+        hours: { [hourKey]: FieldValue.increment(1) },
         activePlayers: FieldValue.arrayUnion(playerId)
       }, { merge: true });
     });
