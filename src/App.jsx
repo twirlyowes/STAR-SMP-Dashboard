@@ -15,6 +15,14 @@ function Stat({ icon: Icon, label, value, note }) {
   </article>;
 }
 
+// Turns seconds into a short label such as "45s", "12m", or "3h 20m".
+function formatDuration(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  if (total < 60) return total + "s";
+  if (total < 3600) return Math.floor(total / 60) + "m";
+  return Math.floor(total / 3600) + "h " + Math.floor((total % 3600) / 60) + "m";
+}
+
 export default function App() {
   const [data, setData] = useState(initial);
   const [theme, setTheme] = useState(() => localStorage.getItem("star-theme") || "dark");
@@ -89,6 +97,9 @@ export default function App() {
   };
   const visibleActivity = (data.activity || []).filter(event => activityFilter === "all" || event.type === activityFilter);
 
+  // Heatmap: one row per day, one cell per UTC hour, shaded by how many events happened then.
+  const heatMax = Math.max(1, ...analytics.flatMap(day => Object.values(day.hours || {}).map(Number)));
+
   const online = data.server?.online ?? 0;
   const max = data.server?.maxPlayers ?? 0;
   const isOnline = data.server?.status === "online";
@@ -127,7 +138,7 @@ export default function App() {
       <div className="directory-tools"><Search size={16}/><input aria-label="Search players" placeholder="Search players..." value={playerSearch} onChange={event => setPlayerSearch(event.target.value)}/></div>
       <div className="player-grid">{players.filter(player => (player.name || "").toLowerCase().includes(playerSearch.toLowerCase())).slice(0, 12).map(player => <button className={"player-card" + (selectedPlayer?.id === player.id ? " selected" : "")} key={player.id} onClick={() => selectPlayer(player)}><span className="player-avatar"><UserRound size={19}/></span><span className="player-card-copy"><b>{player.name}</b><small>Last seen {player.lastSeen ? new Date(player.lastSeen).toLocaleDateString() : "recently"}</small></span><ChevronRight size={16}/></button>)}
       {!players.length && <div className="directory-empty">Player profiles will appear after the Paper server starts sending events.</div>}</div>
-      {selectedPlayer && <div className="profile-panel"><div><span className="eyebrow">PLAYER PROFILE</span><h3>{selectedPlayer.name}</h3>{profileLoading && <small>Loading full profile…</small>}<small>First seen {selectedPlayer.firstSeen ? new Date(selectedPlayer.firstSeen).toLocaleDateString() : "—"}</small></div><div className="profile-stats"><span><b>{selectedPlayer.joins || 0}</b> joins</span><span><b>{selectedPlayer.leaves || 0}</b> leaves</span><span><b>{selectedPlayer.kills || 0}</b> kills</span><span><b>{selectedPlayer.deaths || 0}</b> deaths</span><span><b>{selectedPlayer.advancements || 0}</b> advancements</span></div><button className="close-profile" onClick={() => setSelectedPlayer(null)}>Close</button></div>}
+      {selectedPlayer && <div className="profile-panel"><div><span className="eyebrow">PLAYER PROFILE</span><h3>{selectedPlayer.name}</h3>{profileLoading && <small>Loading full profile…</small>}<small>First seen {selectedPlayer.firstSeen ? new Date(selectedPlayer.firstSeen).toLocaleDateString() : "—"}</small></div><div className="profile-stats"><span><b>{selectedPlayer.joins || 0}</b> joins</span><span><b>{selectedPlayer.leaves || 0}</b> leaves</span><span><b>{selectedPlayer.kills || 0}</b> kills</span><span><b>{selectedPlayer.deaths || 0}</b> deaths</span><span><b>{selectedPlayer.advancements || 0}</b> advancements</span></div><div className="session-stats"><span><b>{formatDuration(selectedPlayer.totalPlaytimeSeconds)}</b> total playtime</span><span><b>{selectedPlayer.sessions ? formatDuration(Math.round((selectedPlayer.totalPlaytimeSeconds || 0) / selectedPlayer.sessions)) : "—"}</b> average session</span><span><b>{selectedPlayer.lastSessionSeconds != null ? formatDuration(selectedPlayer.lastSessionSeconds) : "—"}</b> last session</span></div><button className="close-profile" onClick={() => setSelectedPlayer(null)}>Close</button></div>}
     </section>
 
     <section className="section-block">
@@ -139,6 +150,14 @@ export default function App() {
     <section className="section-block">
       <div className="section-heading"><div><div className="eyebrow">THE LAST TWO WEEKS</div><h2>World <em>analytics.</em></h2></div><span className="activity-count"><BarChart3 size={15}/> DAILY ACTIVITY</span></div>
       <div className="analytics-panel">{analytics.length ? <div className="analytics-bars">{analytics.map(day => { const total = (day.joins || 0) + (day.leaves || 0) + (day.deaths || 0) + (day.kills || 0) + (day.advancements || 0); const peak = Math.max(1, ...analytics.map(item => (item.joins || 0) + (item.leaves || 0) + (item.deaths || 0) + (item.kills || 0) + (item.advancements || 0))); return <div className="analytics-day" key={day.date}><div className="bar-track"><span style={{height: Math.max(4, total / peak * 100) + "%"}}/></div><b>{total}</b><small>{new Date(day.date + "T00:00:00").toLocaleDateString(undefined, {weekday:"short"})}</small></div>; })}</div> : <div className="directory-empty">Daily activity analytics will populate as players join, leave, and interact.</div>}</div>
+    </section>
+
+    <section className="section-block">
+      <div className="section-heading"><div><div className="eyebrow">WHEN THE WORLD IS BUSY</div><h2>Activity <em>heatmap.</em></h2></div><span className="activity-count"><Clock3 size={15}/> UTC HOURS</span></div>
+      <div className="analytics-panel">{analytics.length ? <div className="heatmap">
+        <div className="heat-row heat-header"><small/>{[...Array(24)].map((_, h) => <span key={h}>{h % 3 === 0 ? String(h).padStart(2, "0") : ""}</span>)}</div>
+        {analytics.map(day => <div className="heat-row" key={day.date}><small>{new Date(day.date + "T00:00:00").toLocaleDateString(undefined, {weekday:"short"})}</small>{[...Array(24)].map((_, h) => { const key = String(h).padStart(2, "0"); const count = Number(day.hours?.[key] || 0); return <span key={h} className="heat-cell" title={`${day.date} ${key}:00 UTC — ${count} events`} style={{ opacity: count ? 0.25 + 0.75 * (count / heatMax) : 0.08 }}/>; })}</div>)}
+      </div> : <div className="directory-empty">The heatmap fills in as players join, leave, and interact.</div>}</div>
     </section>
 
     <section className="section-block activity-section" id="activity">
