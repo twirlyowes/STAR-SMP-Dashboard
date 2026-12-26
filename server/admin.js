@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { FieldValue } from "firebase-admin/firestore";
 import { rateLimit } from "express-rate-limit";
@@ -26,6 +26,10 @@ function allowedUsernames() {
   const list = process.env.ADMIN_USERNAMES || process.env.ADMIN_USERNAME || "";
   return list.split(",").map(name => name.trim()).filter(Boolean);
 }
+// Same hash the plugin ingest uses to identify a player, so notes line up with profiles.
+function playerIdFor(name) {
+  return createHash("sha256").update(name.trim().toLowerCase()).digest("hex");
+}
 function issueSession(username) {
   const payload = Buffer.from(JSON.stringify({ username, exp: Date.now()+SESSION_SECONDS*1000, nonce: randomBytes(12).toString("hex") })).toString("base64url");
   return payload+"."+sign(payload);
@@ -39,6 +43,7 @@ export function registerAdminRoutes(app, { db }) {
   const secure = process.env.NODE_ENV === "production";
   const cookieOptions = { httpOnly:true, secure, sameSite:"strict", path:"/", maxAge:SESSION_SECONDS*1000 };
   const requireAdmin=(req,res,next)=>{ const session=readSession(req); if(!session) return res.status(401).json({error:"Admin login required."}); req.admin=session; next(); };
+  const publicDoc=()=>db.collection("starSmp").doc("public");
   app.post("/api/admin/login", rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-8",legacyHeaders:false}), async (req,res)=>{
     const username=String(req.body?.username||""); const password=String(req.body?.password||"");
     const usernames=allowedUsernames();
@@ -53,10 +58,10 @@ export function registerAdminRoutes(app, { db }) {
     if(!db) return res.status(503).json({error:"Firestore is not configured."});
     try {
       const [server,players,activity,days]=await Promise.all([
-        db.collection("starSmp").doc("public").get(),
-        db.collection("starSmp").doc("public").collection("players").get(),
-        db.collection("starSmp").doc("public").collection("activity").orderBy("createdAt","desc").limit(100).get(),
-        db.collection("starSmp").doc("public").collection("dailyStats").orderBy("date","desc").limit(14).get()
+        publicDoc().get(),
+        publicDoc().collection("players").get(),
+        publicDoc().collection("activity").orderBy("createdAt","desc").limit(100).get(),
+        publicDoc().collection("dailyStats").orderBy("date","desc").limit(14).get()
       ]);
       const p=players.docs.map(d=>d.data());
       res.json({server:server.exists?server.data():{},players:p.length,online:p.filter(x=>x.online).length,activity:activity.docs.map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.()?.toISOString()||null})),days:days.docs.map(d=>({date:d.id,...d.data(),activePlayers:Array.isArray(d.data().activePlayers)?d.data().activePlayers.length:0})).reverse()});
@@ -73,21 +78,46 @@ export function registerAdminRoutes(app, { db }) {
     const update={}; for(const key of allowed) if(typeof req.body?.[key]==="boolean") update[key]=req.body[key];
     if(!Object.keys(update).length) return res.status(400).json({error:"No valid settings supplied."});
     await db.collection("starSmp").doc("settings").set({...update,updatedAt:FieldValue.serverTimestamp()},{merge:true});
+    await publicDoc().collection("audit").add({action:"settings-changed",changes:update,admin:req.admin.username,createdAt:FieldValue.serverTimestamp()});
     res.json({ok:true,settings:update});
+  });
+  app.get("/api/admin/audit",requireAdmin,async(_req,res)=>{
+    if(!db) return res.status(503).json({error:"Firestore is not configured."});
+    try {
+      const snap=await publicDoc().collection("audit").orderBy("createdAt","desc").limit(50).get();
+      res.json({records:snap.docs.map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.()?.toISOString()||null}))});
+    } catch(error) { console.error("Audit list failed:",error.message);res.status(500).json({error:"Could not load audit log."}); }
   });
   app.post("/api/admin/moderation",requireAdmin,async(req,res)=>{
     if(!db) return res.status(503).json({error:"Firestore is not configured."});
     const {player,action,reason=""}=req.body||{};
     if(typeof player!=="string"||!player.trim()||player.length>32||!["note","warn","kick","ban","unban"].includes(action)||typeof reason!=="string"||reason.length>240) return res.status(400).json({error:"Invalid moderation record."});
     const record={player:player.trim(),action,reason,admin:req.admin.username,createdAt:FieldValue.serverTimestamp()};
-    const ref=await db.collection("starSmp").doc("public").collection("moderation").add(record);
+    const ref=await publicDoc().collection("moderation").add(record);
     res.status(201).json({ok:true,id:ref.id});
   });
   app.get("/api/admin/moderation",requireAdmin,async(_req,res)=>{
     if(!db) return res.status(503).json({error:"Firestore is not configured."});
     try {
-      const snap=await db.collection("starSmp").doc("public").collection("moderation").orderBy("createdAt","desc").limit(50).get();
+      const snap=await publicDoc().collection("moderation").orderBy("createdAt","desc").limit(50).get();
       res.json({records:snap.docs.map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.()?.toISOString()||null}))});
     } catch(error) { console.error("Moderation list failed:",error.message);res.status(500).json({error:"Could not load moderation log."}); }
+  });
+  // Private staff notes, stored under each player's profile but never returned by the public player endpoints.
+  app.get("/api/admin/notes",requireAdmin,async(req,res)=>{
+    if(!db) return res.status(503).json({error:"Firestore is not configured."});
+    const name=String(req.query.player||"").trim();
+    if(!name||name.length>32) return res.status(400).json({error:"Enter a player name."});
+    try {
+      const snap=await publicDoc().collection("players").doc(playerIdFor(name)).collection("staffNotes").orderBy("createdAt","desc").limit(50).get();
+      res.json({player:name,notes:snap.docs.map(d=>({id:d.id,...d.data(),createdAt:d.data().createdAt?.toDate?.()?.toISOString()||null}))});
+    } catch(error) { console.error("Notes read failed:",error.message);res.status(500).json({error:"Could not load notes."}); }
+  });
+  app.post("/api/admin/notes",requireAdmin,async(req,res)=>{
+    if(!db) return res.status(503).json({error:"Firestore is not configured."});
+    const {player,note}=req.body||{};
+    if(typeof player!=="string"||!player.trim()||player.length>32||typeof note!=="string"||!note.trim()||note.length>500) return res.status(400).json({error:"Invalid note."});
+    const ref=await publicDoc().collection("players").doc(playerIdFor(player)).collection("staffNotes").add({note:note.trim(),admin:req.admin.username,createdAt:FieldValue.serverTimestamp()});
+    res.status(201).json({ok:true,id:ref.id});
   });
 }
