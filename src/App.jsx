@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { io } from "socket.io-client";
-import { Activity, ArrowUpRight, CalendarDays, ChevronRight, Clock3, Crown, Flame, Gamepad2, Moon, ShieldCheck, Sun, Swords, Users, Wifi, Search, BarChart3, UserRound, Trophy } from "lucide-react";
+import { Activity, ArrowUpRight, CalendarDays, ChevronRight, Clock3, Crown, Flame, Gamepad2, Moon, ShieldCheck, Sun, Swords, Users, Wifi, Search, BarChart3, UserRound, Trophy, MessageCircle } from "lucide-react";
+
+const DISCORD_INVITE = "https://discord.gg/YeKFR6MXxA";
 
 const initial = {
   server: { name: "STAR SMP", status: "unknown", online: 0, maxPlayers: 0, uptime: null },
@@ -114,7 +116,7 @@ export default function App() {
     <div className="world-backdrop" aria-hidden="true"><span className="world-sun"/><span className="world-moon"/><span className="world-cloud cloud-one"/><span className="world-cloud cloud-two"/><span className="world-stars"/><span className="terrain terrain-far"/><span className="terrain terrain-mid"/><span className="terrain terrain-near"/><span className="pixel-tree tree-one"/><span className="pixel-tree tree-two"/><span className="pixel-tree tree-three"/><span className="block-float block-one"/><span className="block-float block-two"/><span className="block-float block-three"/></div>
     <nav className="topbar">
       <a className="brand" href="/"><span className="brand-mark"><Crown size={19}/></span><span>STAR<span className="brand-light"> SMP</span></span></a>
-      <div className="nav-right"><span className="live-label"><i className={isOnline ? "pulse good" : "pulse"} />{isOnline ? "SERVER ONLINE" : "AWAITING SERVER"}</span><button className="theme-button" aria-label="Toggle theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun size={17}/> : <Moon size={17}/>}</button><a className="admin-link" href="/admin">Admin <ArrowUpRight size={14}/></a></div>
+      <div className="nav-right"><span className="live-label"><i className={isOnline ? "pulse good" : "pulse"} />{isOnline ? "SERVER ONLINE" : "AWAITING SERVER"}</span><button className="theme-button" aria-label="Toggle theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun size={17}/> : <Moon size={17}/>}</button><a className="admin-link" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Discord <MessageCircle size={14}/></a><a className="admin-link" href="/admin">Admin <ArrowUpRight size={14}/></a></div>
     </nav>
 
     <section className="hero">
@@ -165,6 +167,6 @@ export default function App() {
       <div className="activity-filters" aria-label="Filter activity">{["all", "join", "leave", "death", "kill", "advancement"].map(filter => <button key={filter} className={activityFilter === filter ? "active" : ""} onClick={() => setActivityFilter(filter)}>{filter === "all" ? "All events" : filter}</button>)}</div><div className="activity-panel"><div className="panel-head"><span>SERVER TIMELINE</span><span>{visibleActivity.length} EVENTS</span></div>{visibleActivity.length ? visibleActivity.map((event, i) => <div className="activity-row" key={event.id || i}><span className="event-icon"><Activity size={16}/></span><div className="event-copy"><b>{event.title || event.type}</b><span>{event.description || event.player || "Server activity"}</span></div><time>{event.time ? new Date(event.time).toLocaleString() : "Recently"}</time></div>) : <div className="empty-state"><div className="empty-icon"><CalendarDays size={22}/></div><b>The next chapter starts here.</b><p>{data.message || "No events match this filter yet."}</p></div>}</div>
     </section>
 
-    <footer><a className="brand footer-brand" href="#"><span className="brand-mark"><Crown size={16}/></span><span>STAR<span className="brand-light"> SMP</span></span></a><span>MADE FOR THE STORIES WE CREATE.</span><a href="/admin" className="footer-admin"><ShieldCheck size={14}/> ADMIN ACCESS</a></footer>
+    <footer><a className="brand footer-brand" href="#"><span className="brand-mark"><Crown size={16}/></span><span>STAR<span className="brand-light"> SMP</span></span></a><span>MADE FOR THE STORIES WE CREATE.</span><a href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" className="footer-admin"><MessageCircle size={14}/> JOIN DISCORD</a><a href="/admin" className="footer-admin"><ShieldCheck size={14}/> ADMIN ACCESS</a></footer>
   </main>;
 }
